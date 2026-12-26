@@ -1,18 +1,23 @@
+import argparse
 import ast
 import random
 from datasets import Dataset, load_dataset
 from transformers import AutoTokenizer
 
+from config import Config
 from common import free
 
-# Use Instruct tokenizer so Qwen ChatML chat_template is guaranteed present
-TOK_ID = "Qwen/Qwen2.5-0.5B-Instruct"
-OUT_DIR = "/kaggle/working/sft_data"
-MAX_LEN = 1024
-SEED = 42
-random.seed(SEED)
+C = Config()
+p = argparse.ArgumentParser(description="Build the chat SFT dataset with assistant-only loss masking")
+p.add_argument("--tokenizer", default=C.chat_tokenizer, help="must have a ChatML chat template")
+p.add_argument("--max-len", type=int, default=C.sft_max_len, help="max tokens per conversation (longer ones are cut)")
+p.add_argument("--out-dir", default=C.sft_data_dir)
+p.add_argument("--seed", type=int, default=C.seed)
+p.add_argument("--test-size", type=float, default=C.test_size, help="eval fraction")
+args = p.parse_args()
+random.seed(args.seed)
 
-tokenizer = AutoTokenizer.from_pretrained(TOK_ID)
+tokenizer = AutoTokenizer.from_pretrained(args.tokenizer)
 IM_START_ASST = tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
 IM_END = tokenizer.convert_tokens_to_ids("<|im_end|>")
 
@@ -207,8 +212,8 @@ random.shuffle(conversations)
 def build_masked_sample(messages):
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
     input_ids = tokenizer.encode(text, add_special_tokens=False)
-    if len(input_ids) > MAX_LEN:
-        input_ids = input_ids[:MAX_LEN]
+    if len(input_ids) > args.max_len:
+        input_ids = input_ids[:args.max_len]
 
     labels = [-100] * len(input_ids)
     i = 0
@@ -245,10 +250,10 @@ ds = Dataset.from_list(samples)
 
 free("samples", "conversations", "ds_lima", "ds_dd", "ds_bst", "ds_tc", "ds_eng", "ds_eng2")
 
-split_ds = ds.train_test_split(test_size=0.02, seed=SEED)
+split_ds = ds.train_test_split(test_size=args.test_size, seed=args.seed)
 
 print(f"Tokenized SFT train: {len(split_ds['train'])}, eval: {len(split_ds['test'])}")
 
-split_ds.save_to_disk(OUT_DIR)
+split_ds.save_to_disk(args.out_dir)
 
-print(f"Saved SFT dataset to {OUT_DIR}")
+print(f"Saved SFT dataset to {args.out_dir}")

@@ -1,17 +1,24 @@
+import argparse
 import random
 from itertools import chain
 from datasets import Dataset, load_dataset
 from transformers import AutoTokenizer
 
+from config import Config
 from common import free
 
-MODEL_ID = "Qwen/Qwen2.5-0.5B"
-BLOCK_SIZE = 1024
-OUT_DIR = "/kaggle/working/cpt_data"
-SEED = 42
-random.seed(SEED)
+C = Config()
+p = argparse.ArgumentParser(description="Build and pack the continual pretraining dataset")
+p.add_argument("--tokenizer", default=C.base_model, help="tokenizer of the model you will train")
+p.add_argument("--block-size", type=int, default=C.cpt_block_size, help="tokens per packed training block")
+p.add_argument("--out-dir", default=C.cpt_data_dir)
+p.add_argument("--seed", type=int, default=C.seed)
+p.add_argument("--test-size", type=float, default=C.test_size, help="eval fraction")
+p.add_argument("--num-proc", type=int, default=C.num_proc, help="worker processes for tokenizing and packing")
+args = p.parse_args()
+random.seed(args.seed)
 
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+tokenizer = AutoTokenizer.from_pretrained(args.tokenizer)
 EOS = tokenizer.eos_token or "<|endoftext|>"
 
 texts = []
@@ -101,28 +108,28 @@ def tokenize_fn(batch):
     docs = [t + EOS for t in batch["text"]]
     return tokenizer(docs, add_special_tokens=False)
 
-tok_ds = raw_ds.map(tokenize_fn, batched=True, batch_size=1000, remove_columns=["text"], num_proc=2)
+tok_ds = raw_ds.map(tokenize_fn, batched=True, batch_size=1000, remove_columns=["text"], num_proc=args.num_proc)
 
 def pack_fn(examples):
     concatenated = {k: list(chain(*examples[k])) for k in examples.keys()}
-    total_len = (len(concatenated["input_ids"]) // BLOCK_SIZE) * BLOCK_SIZE
+    total_len = (len(concatenated["input_ids"]) // args.block_size) * args.block_size
     result = {
-        k: [t[i : i + BLOCK_SIZE] for i in range(0, total_len, BLOCK_SIZE)]
+        k: [t[i : i + args.block_size] for i in range(0, total_len, args.block_size)]
         for k, t in concatenated.items()
     }
     result["labels"] = result["input_ids"].copy()
     return result
 
-packed_ds = tok_ds.map(pack_fn, batched=True, batch_size=1000, num_proc=2)
+packed_ds = tok_ds.map(pack_fn, batched=True, batch_size=1000, num_proc=args.num_proc)
 
 free("raw_ds", "tok_ds")
 
-split_ds = packed_ds.train_test_split(test_size=0.02, seed=SEED)
+split_ds = packed_ds.train_test_split(test_size=args.test_size, seed=args.seed)
 
-total_tokens = len(split_ds["train"]) * BLOCK_SIZE
+total_tokens = len(split_ds["train"]) * args.block_size
 
 print(f"\nDone! Train blocks: {len(split_ds['train'])} (~{total_tokens / 1e6:.1f}M tokens), Eval blocks: {len(split_ds['test'])}")
 
-split_ds.save_to_disk(OUT_DIR)
+split_ds.save_to_disk(args.out_dir)
 
-print(f"Saved packed dataset to {OUT_DIR}")
+print(f"Saved packed dataset to {args.out_dir}")
