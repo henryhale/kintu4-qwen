@@ -1,12 +1,13 @@
 """Build llama.cpp, write a bilingual imatrix calibration text, and export F16/BF16 + all quantized GGUFs."""
 import argparse
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 
-BIN = "./llama.cpp/build/bin"
+from config import I_QUANTS, Config
+
+C = Config()
 
 # Bilingual Luganda + English + Luglish calibration text for imatrix
 CALIB_LINES = [
@@ -22,30 +23,19 @@ CALIB_LINES = [
     "Abayizi bangi basanyufu olw'okuyiga eby'emikono n'okukozesa kompyuta mu masomero gaabwe.",
 ] * 12  # ~120 paragraphs for stable activation statistics
 
-# Standard, Legacy, and K-quant variants
-STANDARD_QUANTS = [
-    "Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q5_1", "Q5_0", "Q4_K_M",
-    "Q4_K_S", "Q4_1", "Q4_0", "Q3_K_L", "Q3_K_M", "Q3_K_S", "Q2_K",
-]
-
-# I-quants (benefit heavily from --imatrix)
-I_QUANTS = [
-    "IQ4_NL", "IQ4_XS", "IQ3_M", "IQ3_S", "IQ3_XS", "IQ3_XXS",
-    "IQ2_M", "IQ2_S", "IQ2_XS", "IQ2_XXS", "IQ1_M", "IQ1_S",
-]
-
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model", default="/kaggle/working/qwen25-0.5b-luganda-chat/final", help="trained Hugging Face model dir")
-    p.add_argument("--work-dir", default="/kaggle/working", help="where llama.cpp, the calibration text and imatrix.dat go")
-    p.add_argument("--out-dir", help="GGUF output dir (default: <work-dir>/gguf_exports)")
-    p.add_argument("--name", default="luganda-qwen25-0.5b", help="GGUF file name prefix")
-    p.add_argument("--quants", nargs="+", default=STANDARD_QUANTS + I_QUANTS, help="quant types to build")
-    p.add_argument("--ctx", type=int, default=512, help="imatrix context size")
-    p.add_argument("--chunks", type=int, default=40, help="imatrix chunks")
-    p.add_argument("--threads", type=int, default=4, help="imatrix threads")
-    p.add_argument("--build-jobs", type=int, default=4, help="parallel jobs for the llama.cpp build")
+    p.add_argument("--model", default=f"{C.sft_output_dir}/final", help="trained Hugging Face model dir")
+    p.add_argument("--work-dir", default=C.export_dir, help="where the calibration text and imatrix.dat go")
+    p.add_argument("--out-dir", help="GGUF output dir (default: <work-dir>/gguf)")
+    p.add_argument("--llama-cpp-dir", default=C.llama_cpp_dir, help="llama.cpp checkout and build, outside the exports")
+    p.add_argument("--name", default=C.gguf_name, help="GGUF file name prefix")
+    p.add_argument("--quants", nargs="+", default=C.gguf_quants, help="quant types to build")
+    p.add_argument("--ctx", type=int, default=C.imatrix_ctx, help="imatrix context size")
+    p.add_argument("--chunks", type=int, default=C.imatrix_chunks, help="imatrix chunks")
+    p.add_argument("--threads", type=int, default=C.threads, help="imatrix threads")
+    p.add_argument("--build-jobs", type=int, default=C.threads, help="parallel jobs for the llama.cpp build")
     return p.parse_args()
 
 
@@ -56,25 +46,31 @@ def run(*cmd):
 
 def main():
     args = parse_args()
-    # Resolve before chdir so relative paths mean relative to where the script was started
     hf_dir = Path(args.model).resolve(strict=True)
     work_dir = Path(args.work_dir).resolve()
-    out_dir = Path(args.out_dir).resolve() if args.out_dir else work_dir / "gguf_exports"
+    out_dir = Path(args.out_dir).resolve() if args.out_dir else work_dir / "gguf"
     calib = work_dir / "imatrix_calib.txt"
     imatrix = str(work_dir / "imatrix.dat")
     f16_gguf = str(out_dir / f"{args.name}-F16.gguf")
     bf16_gguf = str(out_dir / f"{args.name}-BF16.gguf")
+    llama = Path(args.llama_cpp_dir).expanduser().resolve()
+    bin_dir = llama / "build" / "bin"
+    if any(d == llama or d in llama.parents for d in (work_dir, out_dir)):
+        sys.exit(f"--llama-cpp-dir ({llama}) must be outside the exports ({work_dir}, {out_dir})")
 
-    os.chdir(work_dir)
-    if not Path("llama.cpp").is_dir():
-        run("git", "clone", "--depth", "1", "https://github.com/ggerganov/llama.cpp.git")
+    if not llama.is_dir():
+        llama.parent.mkdir(parents=True, exist_ok=True)
+        run("git", "clone", "--depth", "1", C.llama_cpp_repo, str(llama))
 
-    run(sys.executable, "-m", "pip", "install", "-q", "-r", "llama.cpp/requirements.txt")
+    run(sys.executable, "-m", "pip", "install", "-q", "-r", str(llama / "requirements.txt"))
 
-    # Compile llama.cpp tools (CPU build compiles cleanly in ~60s on Kaggle)
-    run("cmake", "-S", "llama.cpp", "-B", "llama.cpp/build", "-DGGML_CUDA=OFF", "-DLLAMA_CURL=OFF")
-    run("cmake", "--build", "llama.cpp/build", "--config", "Release", "-j", str(args.build_jobs),
+    # Compile llama.cpp tools
+    run("cmake", "-S", str(llama), "-B", str(llama / "build"), "-DGGML_CUDA=OFF", "-DLLAMA_CURL=OFF")
+    run("cmake", "--build", str(llama / "build"), "--config", "Release", "-j", str(args.build_jobs),
         "--target", "llama-quantize", "llama-imatrix", "llama-cli")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    work_dir.mkdir(parents=True, exist_ok=True)
 
     calib.write_text("\n\n".join(CALIB_LINES), encoding="utf-8")
     print(f"Wrote {calib}")
@@ -86,21 +82,20 @@ def main():
         cfg["additional_special_tokens"] = cfg.pop("extra_special_tokens")
         cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     print("1) Converting Hugging Face model -> F16 and BF16 GGUF...")
-    run(sys.executable, "llama.cpp/convert_hf_to_gguf.py", str(hf_dir), "--outfile", f16_gguf, "--outtype", "f16")
-    run(sys.executable, "llama.cpp/convert_hf_to_gguf.py", str(hf_dir), "--outfile", bf16_gguf, "--outtype", "bf16")
+    convert = str(llama / "convert_hf_to_gguf.py")
+    run(sys.executable, convert, str(hf_dir), "--outfile", f16_gguf, "--outtype", "f16")
+    run(sys.executable, convert, str(hf_dir), "--outfile", bf16_gguf, "--outtype", "bf16")
 
     print("2) Generating bilingual Importance Matrix (imatrix.dat)...")
-    run(f"{BIN}/llama-imatrix", "-m", f16_gguf, "-f", str(calib), "-o", imatrix,
+    run(str(bin_dir / "llama-imatrix"), "-m", f16_gguf, "-f", str(calib), "-o", imatrix,
         "-c", str(args.ctx), "--chunks", str(args.chunks), "-t", str(args.threads))
 
     print("3) Quantizing across ALL GGUF variants...")
     for q in args.quants:
         out = str(out_dir / f"{args.name}-{q}.gguf")
         print(f"--- Building {q}{' (imatrix)' if q in I_QUANTS else ''} ---", flush=True)
-        if subprocess.run([f"{BIN}/llama-quantize", "--imatrix", imatrix, f16_gguf, out, q]).returncode:
+        if subprocess.run([str(bin_dir / "llama-quantize"), "--imatrix", imatrix, f16_gguf, out, q]).returncode:
             print(f"Skipped {q}")
 
     print("4) Final GGUF Inventory:")
