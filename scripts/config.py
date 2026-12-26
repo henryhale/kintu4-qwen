@@ -24,7 +24,7 @@ class Config:
     sft_output_dir: str = "outputs/sft"
     export_dir: str = "outputs"
 
-    llama_cpp_dir: str = "~/.cache/llama.cpp"  # tool checkout and build, kept out of export_dir so it is never saved with the exports
+    llama_cpp_dir: str = "/tmp/llama.cpp"  # tool checkout and build, kept out of export_dir so it is never saved with the exports
 
     test_size: float = 0.02
     num_proc: int = os.cpu_count()
