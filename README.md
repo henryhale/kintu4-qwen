@@ -36,6 +36,13 @@ torchrun --nproc_per_node=gpu scripts/train_sft.py
 python scripts/export_gguf.py
 ```
 
+## Chat app
+
+```bash
+pip install -r app/requirements.txt
+streamlit run app/app.py
+```
+
 ## Options
 
 Defaults live in `scripts/config.py`. Override any of them with flags; see `--help` on each script.
