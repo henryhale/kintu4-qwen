@@ -2,8 +2,13 @@
 
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Kintu--4.0--Qwen2.5--0.5B--Instruct-yellow)](https://huggingface.co/henryhale/Kintu-4.0-Qwen2.5-0.5B-Instruct)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://kintu4-qwen-ufhp6ghrfu9vmqzu3xjyed.streamlit.app/)
 
 Luganda + English chat model from `Qwen/Qwen2.5-0.5B`: continual pretraining (CPT), chat fine-tuning (SFT), then GGUF export for small devices.
+
+## Live demo
+
+:rocket: [**Chat with Kintu-4.0**](https://kintu4-qwen-ufhp6ghrfu9vmqzu3xjyed.streamlit.app/)
 
 ## Setup
 
@@ -37,6 +42,8 @@ python scripts/export_gguf.py
 ```
 
 ## Chat app
+
+Try it [online](https://kintu4-qwen-ufhp6ghrfu9vmqzu3xjyed.streamlit.app/), or run it locally:
 
 ```bash
 pip install -r app/requirements.txt
