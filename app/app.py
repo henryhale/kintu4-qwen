@@ -12,8 +12,10 @@ MAX_HISTORY = 10  # the model was fine-tuned on chats of up to 1,024 tokens, so 
 SUGGESTIONS = [
     "Oli otya mukwano?",
     "Njagala kufumba emmere.",
-    "Mwana wange tayagala kusoma. Nkole ntya?",
-    "Nnyinza ntya okutereka ssente okuva mu musaala omutono?",
+    "Wasuze otya? Leero obudde buli butya e Kampala?",
+    "Network yange e-slow-inga nnyo leero, nkole ki?",
+    "Mpa amagezi ku ngeri y'okutereka ssente.",
+    "Owagira Arsenal oba Man U?",
 ]
 
 
