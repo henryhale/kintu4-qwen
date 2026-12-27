@@ -9,6 +9,12 @@ SYSTEM_PROMPT = (
     "language, including mixed Luganda-English (Luglish) when appropriate."
 )
 MAX_HISTORY = 10  # the model was fine-tuned on chats of up to 1,024 tokens, so only recent turns are sent
+SUGGESTIONS = [
+    "Oli otya mukwano?",
+    "Njagala kufumba emmere.",
+    "Mwana wange tayagala kusoma. Nkole ntya?",
+    "Nnyinza ntya okutereka ssente okuva mu musaala omutono?",
+]
 
 
 @st.cache_resource
@@ -23,7 +29,7 @@ def load_model():
 
 st.set_page_config(page_title="Kintu 4.0", page_icon="💬")
 st.title("Kintu 4.0")
-st.caption(f"Luganda + English chat · [{MODEL_ID}](https://huggingface.co/{MODEL_ID})")
+st.caption("Responses may be inaccurate, check important info.")
 
 with st.sidebar:
     system = st.text_area("System prompt", SYSTEM_PROMPT, height=140)
@@ -31,6 +37,8 @@ with st.sidebar:
     max_new_tokens = st.slider("Max new tokens", 16, 512, 100, 16)
     if st.button("Clear chat"):
         st.session_state.messages = []
+    st.markdown(f"**Model:** [{MODEL_ID}](https://huggingface.co/{MODEL_ID})")
+    st.markdown("**Code:** [henryhale/kintu4-qwen](https://github.com/henryhale/kintu4-qwen)")
 
 with st.spinner("Loading model..."):
     tok, model = load_model()
@@ -39,7 +47,17 @@ st.session_state.setdefault("messages", [])
 for m in st.session_state.messages:
     st.chat_message(m["role"]).write(m["content"])
 
-if prompt := st.chat_input("Type in Luganda or English"):
+suggested = None
+suggestions = st.empty()
+if not st.session_state.messages:
+    with suggestions.container():
+        cols = st.columns(2)
+        for i, s in enumerate(SUGGESTIONS):
+            if cols[i % 2].button(s, key=f"suggestion-{i}"):
+                suggested = s
+
+if prompt := st.chat_input("Type in Luganda or English") or suggested:
+    suggestions.empty()  # hide the suggestions once the chat starts
     st.session_state.messages.append({"role": "user", "content": prompt})
     st.chat_message("user").write(prompt)
 
