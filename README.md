@@ -1,7 +1,7 @@
 # kintu4-qwen
 
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Kintu--4.0--Qwen2.5--0.5B--Instruct-yellow)](https://huggingface.co/henryhale/Kintu-4.0-Qwen2.5-0.5B-Instruct)
-[![License](https://img.shields.io/badge/license-Apache--2.0-lightgrey)](LICENSE.txt)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 
 Luganda + English chat model from `Qwen/Qwen2.5-0.5B`: continual pretraining (CPT), chat fine-tuning (SFT), then GGUF export for small devices.
 
